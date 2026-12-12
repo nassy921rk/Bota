@@ -37,6 +37,32 @@ struct RightClickable final : public Base
     void mouseUp (const juce::MouseEvent& e) override   { if (! e.mods.isPopupMenu()) Base::mouseUp (e); }
 };
 
+// いまのパターンを MIDI ファイルにして、DAW のトラックへドラッグして渡すボタン。クリックだけなら、デスクトップに保存する
+struct MidiDragButton final : public juce::TextButton
+{
+    std::function<juce::File()> makeFile;
+
+    void mouseDown (const juce::MouseEvent& e) override { dragged = false; TextButton::mouseDown (e); }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (! dragged && e.getDistanceFromDragStart() > 6 && makeFile)
+        {
+            const auto file = makeFile();
+            if (file.existsAsFile())
+            {
+                dragged = true;
+                juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, this);
+            }
+        }
+    }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (dragged) { dragged = false; setState (buttonNormal); return; }
+        TextButton::mouseUp (e);
+    }
+    bool dragged = false;
+};
+
 class BotaEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -122,6 +148,7 @@ private:
     juce::ComboBox patternBox, stepBox, lenBox;
     RightClickable<juce::TextButton> patPrevButton, patNextButton, playButton;
     juce::TextButton clearButton, resetButton, seqButton;
+    MidiDragButton midiDragButton;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> stepAttachment, lenAttachment;
     Knob* tempoKnob = nullptr;
     int shownPattern = 0, shownStep = -1, shownHostBpm = 0;

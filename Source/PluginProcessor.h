@@ -43,6 +43,7 @@ public:
     void toggleTuning();
     void toggleKeys();
     void togglePlay();
+    juce::File exportPatternMidi (const juce::File& folder) const;   // いまのパターンを MIDI ファイルにする
 
     // ---- リズムパターン ----
     static constexpr int kDefaultPattern = 36;   // SLOW CARAVAN

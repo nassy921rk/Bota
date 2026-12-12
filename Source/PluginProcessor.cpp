@@ -313,6 +313,55 @@ void BotaProcessor::toggleKeys()
     p->endChangeGesture();
 }
 
+// いまのパターン(ステップ・長さ・STEP・SWING・TEMPO・ミュート)を、そのまま MIDI ファイルにする。LOOSE は入れない
+juce::File BotaProcessor::exportPatternMidi (const juce::File& folder) const
+{
+    constexpr int ticksPerQuarter = 480;
+    const auto raw = [this] (const char* id) { return state.getRawParameterValue (id)->load(); };
+    const int stepType = juce::jlimit (0, bota::kNumStepTypes - 1, juce::roundToInt (raw ("stepType")));
+    const int ticksPerStep = ticksPerQuarter / bota::kStepsPerBeat[stepType];
+    const int length = juce::jlimit (1, bota::kNumSteps, juce::roundToInt (raw ("patLen")) + 1);
+    const float swing = raw ("swing");
+    const float tempo = raw ("tempo");
+
+    juce::MidiMessageSequence track;
+    track.addEvent (juce::MidiMessage::tempoMetaEvent (juce::roundToInt (60000000.0 / juce::jmax (30.0f, tempo))), 0.0);
+    track.addEvent (juce::MidiMessage::timeSignatureMetaEvent (4, 4), 0.0);   // 拍子は DAW 側で合わせる
+
+    for (int t = 0; t < bota::kNumStrokes; ++t)
+    {
+        if (isMuted (t)) continue;
+        for (int n = 0; n < length; ++n)
+        {
+            const int level = juce::jlimit (0, 3, getStep (t, n));
+            if (level <= 0) continue;
+            // 裏のマスは SWING の分だけ後ろへ(エンジンと同じ: 1マスの 1/3 まで)
+            const double start = n * ticksPerStep + ((n & 1) != 0 ? static_cast<double> (swing) / 3.0 * ticksPerStep : 0.0);
+            const auto velocity = static_cast<juce::uint8> (juce::jlimit (1, 127, juce::roundToInt (bota::kStepVelocity[level] * 127.0f)));
+            track.addEvent (juce::MidiMessage::noteOn (1, bota::kSeqNote[t], velocity), start);
+            track.addEvent (juce::MidiMessage::noteOff (1, bota::kSeqNote[t]), start + ticksPerStep * 0.5);
+        }
+    }
+    track.addEvent (juce::MidiMessage::endOfTrack(), length * ticksPerStep);
+    track.updateMatchedPairs();
+
+    juce::MidiFile file;
+    file.setTicksPerQuarterNote (ticksPerQuarter);
+    file.addTrack (track);
+
+    const auto name = juce::File::createLegalFileName (juce::String ("Bota ") + bota::kPatterns[juce::jlimit (0, bota::kNumPatterns - 1, currentPattern.load())].name);
+    folder.createDirectory();
+    const auto target = folder.getChildFile (name + ".mid");
+    juce::TemporaryFile temp (target);
+    if (auto stream = temp.getFile().createOutputStream())
+    {
+        file.writeTo (*stream);
+        stream.reset();
+        if (temp.overwriteTargetFileWithTemporary()) return target;
+    }
+    return {};
+}
+
 void BotaProcessor::togglePlay()
 {
     auto* p = state.getParameter ("play");

@@ -248,16 +248,26 @@ BotaEditor::BotaEditor (BotaProcessor& p) : AudioProcessorEditor (&p), processor
     shownPattern = processor.getCurrentPattern();
     patternBox.setSelectedId (shownPattern + 1, juce::dontSendNotification);
     patternBox.onChange = [this] { if (patternBox.getSelectedId() > 0) processor.loadPattern (patternBox.getSelectedId() - 1); };
-    patternBox.setBounds (240, 408, 230, 36);
+    patternBox.setBounds (240, 408, 190, 36);
     canvas.addAndMakeVisible (patternBox);
 
     const auto setupButton = [this] (juce::TextButton& b, const char* text, juce::Rectangle<int> area) { b.setButtonText (text); b.setBounds (area); canvas.addAndMakeVisible (b); };
     setupButton (clearButton, "CLEAR", { 16, 408, 84, 36 });
     setupButton (resetButton, "RESET", { 106, 408, 84, 36 });
     setupButton (patPrevButton, "<", { 200, 408, 36, 36 });
-    setupButton (patNextButton, ">", { 474, 408, 36, 36 });
+    setupButton (patNextButton, ">", { 434, 408, 36, 36 });
+    setupButton (midiDragButton, "DRAG MIDI", { 574, 408, 120, 36 });
     setupButton (playButton, "PLAY", { 700, 408, 88, 36 });
     setupButton (seqButton, "SEQ ON", { 796, 408, 94, 36 });
+    midiDragButton.setTooltip ("Drag into a DAW track. Click to save to the desktop.");
+    midiDragButton.makeFile = [this] { return processor.exportPatternMidi (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Bota")); };
+    midiDragButton.onClick = [this]
+    {
+        const auto file = processor.exportPatternMidi (juce::File::getSpecialLocation (juce::File::userDesktopDirectory));
+        midiDragButton.setButtonText (file.existsAsFile() ? "SAVED" : "FAILED");
+        juce::Component::SafePointer<juce::TextButton> safe (&midiDragButton);
+        juce::Timer::callAfterDelay (1500, [safe] { if (safe != nullptr) safe->setButtonText ("DRAG MIDI"); });
+    };
     clearButton.onClick = [this] { processor.clearPattern(); canvas.repaint(); };
     resetButton.onClick = [this] { processor.loadPattern (processor.getCurrentPattern()); canvas.repaint(); };
     patPrevButton.onClick = [this] { processor.stepPattern (-1); };
@@ -643,7 +653,7 @@ void BotaEditor::paintSequencer (juce::Graphics& g)
         const bool freeRun = processor.state.getRawParameterValue ("play")->load() > 0.5f;
         const juce::String text = shownFollow ? "DAW SYNC" : freeRun ? "FREE RUN" : "STOPPED";
         g.setColour (c (shownFollow || freeRun ? colour::accent : colour::ink).withAlpha (shownFollow || freeRun ? 1.0f : 0.55f));
-        pixelfont::draw (g, text, { 520, 408, 170, 36 }, 2);
+        pixelfont::draw (g, text, { 478, 408, 96, 36 }, 2);
     }
 
     for (int t = 0; t < bota::kNumStrokes; ++t)
